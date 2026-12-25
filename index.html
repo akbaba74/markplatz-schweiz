@@ -107,7 +107,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .field span{font-size:12.5px;font-weight:700;color:#374151}
 .field input,.field select,.field textarea{border:1px solid #cbd0d8;border-radius:9px;padding:10px 12px;width:100%;max-width:100%;background:#fff}
 .field textarea{min-height:80px}
-.guest-check{display:flex;align-items:center;gap:8px;font-weight:700;margin:10px 0 6px;cursor:pointer}
+.guest-check{display:flex;align-items:center;gap:8px;font-weight:700;margin:4px 0 6px;cursor:pointer}
 .guest-check input{width:auto;margin:0}
 
 .acc-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#faf8f5;border:1px solid #ece7df;border-radius:12px;padding:12px 14px;margin-bottom:12px}
@@ -139,10 +139,6 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .gallerythumbs button.active{border-color:#ed7728}
 .gallerythumbs img{width:76px;height:64px;object-fit:cover;display:block;border-radius:6px}
 .checkout{width:100%}
-
-.preview-shell{background:#eef1f5;border:1px solid #d5dbe3;border-radius:20px;padding:14px;display:flex;justify-content:center}
-.preview-phone{width:390px;max-width:100%;background:#faf9f7;border:8px solid #202a37;border-radius:28px;overflow:hidden;box-shadow:0 16px 38px rgba(0,0,0,.18)}
-.preview-phone iframe{width:100%;height:620px;border:0;display:block;background:#faf9f7}
 
 .adminlist{display:grid;gap:8px}
 .adminrow{display:grid;grid-template-columns:64px minmax(0,1fr) 115px 95px;align-items:center;gap:10px;border:1px solid #e5e5e5;border-radius:10px;padding:9px;background:#fff}
@@ -351,12 +347,12 @@ const base = [
   return { id, name, category, subcategory, price, stock, tag, rating, reviews, description, image: url, images: [url] };
 });
 
-const CATS_KEY = 'mp_v7_categories';
-const PRODUCTS_KEY = 'mp_v7_products';
-const FAVS_KEY = 'mp_v7_favs';
-const USER_KEY = 'mp_v7_user';
-const ORDERS_KEY = 'mp_v7_orders';
-const PW_KEY = 'mp_admin_v7_hash';
+const CATS_KEY = 'mp_v8_categories';
+const PRODUCTS_KEY = 'mp_v8_products';
+const FAVS_KEY = 'mp_v8_favs';
+const USER_KEY = 'mp_v8_user';
+const ORDERS_KEY = 'mp_v8_orders';
+const PW_KEY = 'mp_admin_v8_hash';
 
 let categoriesList = defaultCategories.map(x => ({ ...x, subs: [...x.subs] }));
 let products = base.map(x => ({ ...x, images: [...x.images] }));
@@ -719,13 +715,19 @@ function showCart() {
   guestChk.checked = !currentUser || Boolean(currentUser.isGuest);
   const guestLbl = el('label', undefined, 'guest-check');
   guestLbl.htmlFor = 'guestCheckout';
-  guestLbl.append(guestChk, el('span', 'Als Gast bestellen (ohne Konto, Daten optional)'));
+  guestLbl.append(guestChk, el('span', 'Als Gast bestellen (kein Konto nötig)'));
+
   const gGrid = el('div', undefined, 'form-grid');
-  const gEmail = field(gGrid, 'E-Mail (optional)', currentUser?.email || '', 'email');
-  const gPhone = field(gGrid, 'Telefon / TWINT (optional)', currentUser?.phone || '', 'tel');
-  const gAddr = field(gGrid, 'Lieferadresse / PLZ & Ort (optional)', [currentUser?.street, currentUser?.zip, currentUser?.city].filter(Boolean).join(', '));
-  gAddr.parentElement.classList.add('span-2');
-  guestBox.append(guestLbl, gGrid);
+  const gName = field(gGrid, 'Vor- und Nachname *', currentUser?.isGuest ? '' : (currentUser?.name || ''), 'text', 'z. B. Lukas Meier');
+  const gEmail = field(gGrid, 'E-Mail für Bestellbestätigung *', currentUser?.email || '', 'email', 'name@beispiel.ch');
+  const gStreet = field(gGrid, 'Strasse & Hausnummer *', currentUser?.street || '', 'text', 'Bahnhofstrasse 10');
+  gStreet.parentElement.classList.add('span-2');
+  const gZip = field(gGrid, 'PLZ *', currentUser?.zip || '', 'text', '8302');
+  const gCity = field(gGrid, 'Ort / Kanton *', currentUser?.city || '', 'text', 'Kloten, ZH');
+  const gPhone = field(gGrid, 'Telefon / TWINT (optional)', currentUser?.phone || '', 'tel', '+41 79 000 00 00');
+  gPhone.parentElement.classList.add('span-2');
+
+  guestBox.append(guestLbl, el('p', 'Für den Versand und die Bestätigung benötigen wir deine Lieferadresse und E-Mail-Adresse.', 'muted'), gGrid);
   body.append(guestBox);
 
   const pay = el('fieldset', undefined, 'payment-options');
@@ -739,20 +741,24 @@ function showCart() {
   body.append(pay, btn('Weiter zur Zahlung →', () => {
     const chosen = body.querySelector('input[name=paymentMethod]:checked');
     if (!chosen) { notify('Bitte eine Zahlungsart wählen.'); return; }
-    const info = [gEmail.value.trim(), gPhone.value.trim(), gAddr.value.trim()].filter(Boolean).join(' · ');
+    if (!gName.value.trim() || !gEmail.value.trim() || !gStreet.value.trim() || !gZip.value.trim() || !gCity.value.trim()) {
+      notify('Bitte Name, E-Mail und vollständige Lieferadresse ausfüllen.');
+      return;
+    }
+    const info = [gName.value.trim(), `${gStreet.value.trim()}, ${gZip.value.trim()} ${gCity.value.trim()}`, gEmail.value.trim(), gPhone.value.trim()].filter(Boolean).join(' · ');
     orders.unshift({
       id: String(Math.floor(100000 + Math.random() * 900000)),
       date: new Date().toLocaleDateString('de-CH'),
       total,
       status: guestChk.checked
-        ? `Gast-Demo (${chosen.value.toUpperCase()})${info ? ' · ' + info : ''}`
-        : `Demo (${chosen.value.toUpperCase()})`
+        ? `Gast (${chosen.value.toUpperCase()}) · ${info}`
+        : `Konto (${chosen.value.toUpperCase()}) · ${info}`
     });
     saveAccountData();
     cart = {};
     counts();
     close();
-    notify('Demo-Bestellung gespeichert (Meine Bestellungen)');
+    notify('Bestellung gespeichert (Meine Bestellungen)');
   }, 'btn primary checkout'));
 }
 
@@ -768,23 +774,6 @@ function field(form, label, value, type = 'text', placeholder = '') {
   w.append(el('span', label));
   const input = el('input'); input.type = type; input.value = value ?? ''; if (placeholder) input.placeholder = placeholder;
   w.append(input); form.append(w); return input;
-}
-
-function showMobilePreview() {
-  modal('Mobil-Vorschau (390px)');
-  const body = $('#modalBody');
-  const note = el('p', 'So sieht die Seite auf einem Smartphone aus (inkl. 2-Spalten-Grid & Konto-Formular).', 'muted');
-  const shell = el('div', undefined, 'preview-shell');
-  const phone = el('div', undefined, 'preview-phone');
-  const frame = el('iframe');
-  frame.title = 'Mobile Vorschau';
-  const cloneDoc = document.documentElement.cloneNode(true);
-  const modalEl = cloneDoc.querySelector('#modal');
-  if (modalEl) modalEl.setAttribute('hidden', '');
-  frame.srcdoc = '<!doctype html>' + cloneDoc.outerHTML;
-  phone.append(frame);
-  shell.append(phone);
-  body.append(note, shell);
 }
 
 function showAccount(tab = 'auth') {
@@ -804,7 +793,7 @@ function showAccount(tab = 'auth') {
     : 'Gastkunde';
   meta.append(
     el('strong', title),
-    el('div', isMember ? (currentUser.email || '') : 'Ohne Konto einkaufen – Daten nur bei Bedarf', 'muted')
+    el('div', isMember ? (currentUser.email || '') : 'Bestellen ohne Konto – Adresse & E-Mail beim Checkout', 'muted')
   );
   userBox.append(av, meta);
 
@@ -817,14 +806,9 @@ function showAccount(tab = 'auth') {
   const tabDefs = [
     ['auth', isMember ? 'Profil & Adresse' : 'Anmelden / Registrieren'],
     ['orders', `Bestellungen (${orders.length})`],
-    ['favs', `Favoriten (${favs.length})`],
-    ['preview', '📱 Mobil-Vorschau']
+    ['favs', `Favoriten (${favs.length})`]
   ];
   for (const [id, label] of tabDefs) {
-    if (id === 'preview') {
-      tabs.append(btn(label, showMobilePreview));
-      continue;
-    }
     const t = btn(label, () => showAccount(id));
     t.setAttribute('aria-pressed', String(tab === id));
     tabs.append(t);
@@ -836,8 +820,8 @@ function showAccount(tab = 'auth') {
     const grid = el('div', undefined, 'form-grid');
     const firstName = field(grid, 'Vorname', currentUser?.firstName || '', 'text', 'z. B. Lukas');
     const lastName = field(grid, 'Nachname', currentUser?.lastName || '', 'text', 'z. B. Meier');
-    const email = field(grid, 'E-Mail-Adresse', currentUser?.email || '', 'email', 'name@beispiel.ch');
-    const phone = field(grid, 'Telefonnummer (Schweiz)', currentUser?.phone || '', 'tel', '+41 79 000 00 00');
+    const email = field(grid, 'E-Mail-Adresse *', currentUser?.email || '', 'email', 'name@beispiel.ch');
+    const phone = field(grid, 'Telefonnummer (optional)', currentUser?.phone || '', 'tel', '+41 79 000 00 00');
     const street = field(grid, 'Strasse & Hausnummer', currentUser?.street || '', 'text', 'Bahnhofstrasse 10');
     street.parentElement.classList.add('span-2');
     const zip = field(grid, 'PLZ', currentUser?.zip || '', 'text', '8302');
@@ -1198,7 +1182,7 @@ function edit(p) {
 }
 
 async function hashPw(val) {
-  const bytes = new TextEncoder().encode('mp-separate-admin-v7:' + val);
+  const bytes = new TextEncoder().encode('mp-separate-admin-v8:' + val);
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
