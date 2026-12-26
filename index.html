@@ -1269,6 +1269,54 @@ function checkHash() {
 }
 window.addEventListener('hashchange', checkHash);
 
+// Mobil ekranda yatay kaydırmayla (swipe) kategori geçişi
+(() => {
+  let startX = 0;
+  let startY = 0;
+  let tracking = false;
+  let startedInHorizontalBar = false;
+
+  document.addEventListener('touchstart', e => {
+    if (window.innerWidth > 650 || !$('#modal').hidden || e.touches.length !== 1) {
+      tracking = false;
+      return;
+    }
+    const t = e.touches[0];
+    startX = t.clientX;
+    startY = t.clientY;
+    startedInHorizontalBar = Boolean(e.target.closest('#nav, #subnav, .gallerythumbs'));
+    tracking = true;
+  }, { passive: true });
+
+  document.addEventListener('touchend', e => {
+    if (!tracking || !e.changedTouches.length) return;
+    tracking = false;
+    if (startedInHorizontalBar) return;
+
+    const t = e.changedTouches[0];
+    const dx = t.clientX - startX;
+    const dy = t.clientY - startY;
+
+    if (Math.abs(dx) < 75 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+
+    const order = ['all', ...categoriesList.map(c => c.id)];
+    const idx = Math.max(0, order.indexOf(category));
+    const nextIdx = dx < 0
+      ? Math.min(order.length - 1, idx + 1)
+      : Math.max(0, idx - 1);
+
+    if (nextIdx !== idx) {
+      category = order[nextIdx];
+      subcategory = 'all';
+      onlyDeals = false;
+      onlyFav = false;
+      renderNav();
+      render();
+      $('#nav')?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, { passive: true });
+})();
+
 load(); renderNav(); render(); checkHash();
 </script>
 </body>
